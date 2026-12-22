@@ -1,0 +1,62 @@
+{
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}"
+    },
+    "tasks": [
+        {
+            "label": "Daisy: Build",
+            "type": "process",
+            "command": "make",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": {
+                "owner": "cpp",
+                "source": "GCC",
+                "fileLocation": "autoDetect",
+                "pattern": {
+                    "regexp": "^(.+?):(\\d+)(?::(\\d+))?:\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "message": 5
+                }
+            }
+        },
+        {
+            "label": "Daisy: Clean",
+            "type": "process",
+            "command": "make",
+            "args": ["clean"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Daisy: Clean and Rebuild",
+            "dependsOrder": "sequence",
+            "dependsOn": ["Daisy: Clean", "Daisy: Build"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Daisy: Program DFU",
+            "type": "process",
+            "command": "make",
+            "args": ["program-dfu"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Daisy: Build and Program",
+            "dependsOrder": "sequence",
+            "dependsOn": ["Daisy: Build", "Daisy: Program DFU"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Daisy: Serial Monitor",
+            "type": "shell",
+            "command": "cat /dev/cu.usbmodem*",
+            "problemMatcher": []
+        }
+    ]
+}
