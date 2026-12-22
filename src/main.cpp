@@ -4,6 +4,9 @@
 #include "slayer.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include "util/scopedirqblocker.h"
 
 namespace
 {
@@ -29,6 +32,28 @@ slayer::Voice active_slayer_voice =
     slayer::Voice::Classic;
 
 float effect_fade = 0.0f;
+
+struct Diagnostics
+{
+    uint32_t blocks = 0;
+    uint64_t total_ticks = 0;
+    uint32_t max_ticks = 0;
+
+    float input_peak = 0.0f;
+    float output_peak = 0.0f;
+
+    uint32_t full_scale = 0;
+
+    float pots[6] = {};
+
+    Mode mode = Mode::Numan;
+    Voice voice = Voice::Riff;
+
+    bool engaged = false;
+};
+
+Diagnostics diagnostics;
+
 
 
 // ============================================================
@@ -85,6 +110,7 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
                    daisy::AudioHandle::OutputBuffer out,
                    size_t size)
 {
+    const uint32_t start_tick = daisy::System::GetTick();
     hw.UpdateAllControls();
 
     static bool engaged = false;
@@ -308,6 +334,55 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
         out[1][i] =
             right + effect_fade * (wet_right - right);
     }
+
+    // Start a fresh measurement when the mode,
+    // voice or bypass state changes.
+
+    if(diagnostics.mode != active_mode ||
+       diagnostics.voice != selected ||
+       diagnostics.engaged != engaged)
+    {
+        diagnostics = Diagnostics{};
+    }
+
+    diagnostics.mode = active_mode;
+    diagnostics.voice = selected;
+    diagnostics.engaged = engaged;
+
+    for(int i = 0; i < 6; ++i)
+        diagnostics.pots[i] = pot[i];
+
+    // Measure digital audio peaks.
+
+    for(size_t i = 0; i < size; ++i)
+    {
+        diagnostics.input_peak = std::max(
+            diagnostics.input_peak,
+            std::fabs(in[0][i]));
+
+        const float peak = std::max(
+            std::fabs(out[0][i]),
+            std::fabs(out[1][i]));
+
+        diagnostics.output_peak = std::max(
+            diagnostics.output_peak, peak);
+
+        if(peak >= 0.999f)
+            ++diagnostics.full_scale;
+    }
+
+    // Measure elapsed processing time.
+
+    const uint32_t elapsed =
+        daisy::System::GetTick() - start_tick;
+
+    diagnostics.total_ticks += elapsed;
+
+    diagnostics.max_ticks = std::max(
+        diagnostics.max_ticks, elapsed);
+
+    ++diagnostics.blocks;
+
 }
 
 } // namespace
@@ -316,6 +391,7 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
 // ============================================================
 // Main initialization
 // ============================================================
+
 
 int main()
 {
@@ -329,8 +405,86 @@ int main()
     pedal.Init();
     distortion.Init();
 
+    // Enable USB serial without waiting for a computer.
+    hw.seed.StartLog(false);
+
     hw.seed.StartAudio(AudioCallback);
 
+    const float ticks_per_block =
+        daisy::System::GetTickFreq() / 1000.0f;
+
     while(true)
-        daisy::System::Delay(10);
+    {
+        daisy::System::Delay(500);
+
+        Diagnostics report;
+
+        // Briefly protect the snapshot from the audio ISR.
+        {
+            daisy::ScopedIrqBlocker blocker;
+            report = diagnostics;
+            diagnostics = Diagnostics{};
+        }
+
+        if(report.blocks == 0)
+            continue;
+
+        const float cpu_average =
+            100.0f * report.total_ticks /
+            (report.blocks * ticks_per_block);
+
+        const float cpu_peak =
+            100.0f * report.max_ticks /
+            ticks_per_block;
+
+        const char* mode_name =
+            report.mode == Mode::Numan
+            ? "NUMAN" : "SLAYER";
+
+        const char* voice_name;
+
+        if(report.mode == Mode::Numan)
+        {
+            voice_name =
+                report.voice == Voice::Bass ? "BASS" :
+                report.voice == Voice::Strings ? "STRINGS" :
+                "RIFF";
+        }
+        else
+        {
+            voice_name =
+                report.voice == Voice::Bass ? "RHYTHM" :
+                report.voice == Voice::Strings ? "LEAD" :
+                "CLASSIC";
+        }
+
+        hw.seed.PrintLine(
+            "%s | %s | %s",
+            mode_name,
+            voice_name,
+            report.engaged ? "ON" : "BYPASS");
+
+        hw.seed.PrintLine(
+            "CPU AVG: %u%% | PEAK: %u%%",
+            static_cast<unsigned>(cpu_average),
+            static_cast<unsigned>(cpu_peak));
+
+        hw.seed.PrintLine(
+            "IN: %u%% | OUT: %u%% | FS: %u",
+            static_cast<unsigned>(report.input_peak * 100),
+            static_cast<unsigned>(report.output_peak * 100),
+            static_cast<unsigned>(report.full_scale));
+
+        hw.seed.PrintLine(
+            "VR1:%u VR2:%u VR3:%u VR4:%u VR5:%u VR6:%u",
+            static_cast<unsigned>(report.pots[0] * 100),
+            static_cast<unsigned>(report.pots[1] * 100),
+            static_cast<unsigned>(report.pots[2] * 100),
+            static_cast<unsigned>(report.pots[3] * 100),
+            static_cast<unsigned>(report.pots[4] * 100),
+            static_cast<unsigned>(report.pots[5] * 100));
+
+        hw.seed.PrintLine("----------------------------");
+    }
 }
+
