@@ -1,5 +1,5 @@
 Target = Daisy Seed3 Pedal Dev Kit
 libDaisy = ../libDaisy
-libDaisy commit = awaiting the revision from the Mac that built V0.1.0
+libDaisy commit = 03fa8c517bb8e81d2f4a26245b28b822d0197afd
 ARM C++ compiler = arm-none-eabi-g++ 15.3.1 (Arm GNU Toolchain 15.3.rel2, macOS)
 DaisySP = unused by this firmware
