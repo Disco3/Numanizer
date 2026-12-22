@@ -94,6 +94,30 @@ slayer::Voice SlayerVoice(Voice voice)
     }
 }
 
+
+// ============================================================
+// Slayer voice output calibration
+// ============================================================
+
+float SlayerOutputTrim(slayer::Voice voice)
+{
+    switch(voice)
+    {
+        case slayer::Voice::Rhythm:
+            return 0.199526f; // -14 dB
+
+        case slayer::Voice::Classic:
+            return 0.158489f; // -16 dB
+
+        case slayer::Voice::Lead:
+            return 0.158489f; // -16 dB
+
+        default:
+            return 1.0f;
+    }
+}
+
+
 float EndStops(float value)
 {
     if(value < 0.003f)
@@ -314,14 +338,17 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
             wet_left  = signal.left;
             wet_right = signal.right;
         }
-        else
-        {
-            const float signal =
-                distortion.Process(left);
+        
+else
+{
+    const float signal =
+        distortion.Process(left)
+        * SlayerOutputTrim(active_slayer_voice);
 
-            wet_left  = signal;
-            wet_right = signal;
-        }
+    wet_left  = signal;
+    wet_right = signal;
+}
+
 
 
         // Smooth bypass and effect transitions.
