@@ -41,6 +41,10 @@ struct Diagnostics
 
     float input_peak = 0.0f;
     float output_peak = 0.0f;
+    float input_sum_squares = 0.0f;
+    float output_sum_squares = 0.0f;
+
+    uint32_t samples = 0;
 
     uint32_t full_scale = 0;
 
@@ -100,6 +104,16 @@ float EndStops(float value)
 
     return value;
 }
+
+int ToDbfs(float amplitude)
+{
+    if(amplitude <= 0.000001f)
+        return -120;
+
+    return static_cast<int>(
+        std::round(20.0f * std::log10(amplitude)));
+}
+
 
 
 // ============================================================
@@ -352,24 +366,38 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
     for(int i = 0; i < 6; ++i)
         diagnostics.pots[i] = pot[i];
 
-    // Measure digital audio peaks.
+    
+// Measure digital audio peaks and RMS energy.
 
-    for(size_t i = 0; i < size; ++i)
-    {
-        diagnostics.input_peak = std::max(
-            diagnostics.input_peak,
-            std::fabs(in[0][i]));
+for(size_t i = 0; i < size; ++i)
+{
+    const float input = in[0][i];
+    const float output = out[0][i];
 
-        const float peak = std::max(
-            std::fabs(out[0][i]),
-            std::fabs(out[1][i]));
+    diagnostics.input_peak = std::max(
+        diagnostics.input_peak,
+        std::fabs(input));
 
-        diagnostics.output_peak = std::max(
-            diagnostics.output_peak, peak);
+    const float peak = std::max(
+        std::fabs(out[0][i]),
+        std::fabs(out[1][i]));
 
-        if(peak >= 0.999f)
-            ++diagnostics.full_scale;
-    }
+    diagnostics.output_peak = std::max(
+        diagnostics.output_peak, peak);
+
+    diagnostics.input_sum_squares +=
+        input * input;
+
+    diagnostics.output_sum_squares +=
+        output * output;
+
+    if(peak >= 0.999f)
+        ++diagnostics.full_scale;
+}
+
+diagnostics.samples +=
+    static_cast<uint32_t>(size);
+
 
     // Measure elapsed processing time.
 
@@ -426,8 +454,28 @@ int main()
             diagnostics = Diagnostics{};
         }
 
-        if(report.blocks == 0)
-            continue;
+        
+    if(report.blocks == 0 || report.samples == 0)
+    continue;
+
+    const float input_rms = std::sqrt(
+        report.input_sum_squares / report.samples);
+
+    const float output_rms = std::sqrt(
+        report.output_sum_squares / report.samples);
+
+    const int input_peak_db =
+        ToDbfs(report.input_peak);
+
+    const int output_peak_db =
+        ToDbfs(report.output_peak);
+
+    const int input_rms_db =
+        ToDbfs(input_rms);
+
+    const int output_rms_db =
+        ToDbfs(output_rms);
+
 
         const float cpu_average =
             100.0f * report.total_ticks /
@@ -464,16 +512,40 @@ int main()
             voice_name,
             report.engaged ? "ON" : "BYPASS");
 
-        hw.seed.PrintLine(
-            "CPU AVG: %u%% | PEAK: %u%%",
-            static_cast<unsigned>(cpu_average),
-            static_cast<unsigned>(cpu_peak));
+        
+const unsigned avg10 =
+    static_cast<unsigned>(
+        cpu_average * 10.0f + 0.5f);
+
+const unsigned peak10 =
+    static_cast<unsigned>(
+        cpu_peak * 10.0f + 0.5f);
+
+hw.seed.PrintLine(
+    "CPU AVG: %u.%u%% | PEAK: %u.%u%%",
+    avg10 / 10,
+    avg10 % 10,
+    peak10 / 10,
+    peak10 % 10);
+
 
         hw.seed.PrintLine(
             "IN: %u%% | OUT: %u%% | FS: %u",
             static_cast<unsigned>(report.input_peak * 100),
             static_cast<unsigned>(report.output_peak * 100),
             static_cast<unsigned>(report.full_scale));
+
+
+hw.seed.PrintLine(
+    "PEAK dBFS: IN:%d | OUT:%d",
+    input_peak_db,
+    output_peak_db);
+
+hw.seed.PrintLine(
+    "RMS dBFS (L): IN:%d | OUT:%d",
+    input_rms_db,
+    output_rms_db);
+
 
         hw.seed.PrintLine(
             "VR1:%u VR2:%u VR3:%u VR4:%u VR5:%u VR6:%u",
@@ -487,4 +559,4 @@ int main()
         hw.seed.PrintLine("----------------------------");
     }
 }
-
+ 
