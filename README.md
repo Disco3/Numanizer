@@ -52,6 +52,8 @@ Flashing replaces the firmware currently on the Seed3. Keep the .bin or project 
 make program-dfu
 ```
 
+**Footswitch DFU (v0.2.0-dev5).** Use BOOT and RESET to install dev5 from dev4. Once dev5 is running, release both footswitches after power-up. Hold **FSW2**, then press and hold **FSW1** with it for two seconds. Releasing either switch before the two seconds cancels the request. After the hold, audio stops and the red and blue LEDs alternate three times. The Seed then enters USB DFU. Use the Seed3 module's USB-C port and the existing VS Code programming task. FSW1 on its own still toggles bypass in both Numan and Slayer modes.
+
 **Daisy: Serial Monitor** reads the Mac USB serial device when the running firmware exposes a serial port. Numanizer v0.1.0 reports status through its LEDs.
 
 The left input feeds both active outputs. Electric Riff and Machine Bass are dual mono. Glass Strings also works through the left output alone. Digital bypass passes each input to its corresponding output at unity. Voice and bypass changes crossfade over a few milliseconds.
