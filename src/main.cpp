@@ -2,6 +2,7 @@
 #include "pedal_devkit.h"
 #include "numanizer.h"
 #include "slayer.h"
+#include "dfu_bootloader.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,7 @@ daisy::pedal_devkit::Hardware hw;
 
 numanizer::Pedal pedal;
 slayer::Slayer distortion;
+DfuBootloader dfu;
 
 using numanizer::Voice;
 
@@ -153,7 +155,10 @@ void AudioCallback(daisy::AudioHandle::InputBuffer in,
 
     static bool engaged = false;
 
-    if(hw.fsw_1.RisingEdge())
+    const bool second_down = hw.fsw_2.Pressed();
+    dfu.Update(hw.fsw_1.Pressed(), second_down, daisy::System::GetNow());
+
+    if(hw.fsw_1.RisingEdge() && !second_down)
         engaged = !engaged;
 
 
@@ -468,9 +473,17 @@ int main()
     const float ticks_per_block =
         daisy::System::GetTickFreq() / 1000.0f;
 
+    uint32_t last_report = daisy::System::GetNow();
     while(true)
     {
-        daisy::System::Delay(500);
+        dfu.Service(hw);
+        const uint32_t now = daisy::System::GetNow();
+        if(now - last_report < 500u)
+        {
+            daisy::System::Delay(1);
+            continue;
+        }
+        last_report = now;
 
         Diagnostics report;
 
